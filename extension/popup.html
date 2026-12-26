@@ -8,46 +8,77 @@
   <body>
     <header>
       <div class="brand">
-        <span class="dot"></span>
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 16 16"><circle cx="8" cy="5.4" r="3.5" /><rect x="6.3" y="7.4" width="3.4" height="6.6" rx="1.3" /></svg>
+        </span>
         <span class="brand-name">Keying</span>
       </div>
-      <div id="status-pill" class="pill">…</div>
+      <div id="status-pill" class="pill" role="status">Connecting</div>
     </header>
 
+    <main id="view-loading">
+      <div class="loading">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Looking for the Keying app…</span>
+      </div>
+    </main>
+
     <main id="view-status" hidden>
-      <h2 id="status-title">Connecting…</h2>
-      <p id="status-detail">Looking for the Keying app on your Mac.</p>
+      <h2 id="status-title"></h2>
+      <p id="status-detail"></p>
+      <div id="status-err" class="notice error" role="alert" hidden></div>
       <button id="btn-pair" class="primary" hidden>Pair with Keying</button>
       <a id="btn-get-app" class="primary as-link" target="_blank" rel="noopener" hidden>Get the Keying app</a>
-      <button id="btn-retry" class="ghost" hidden>Retry</button>
+      <button id="btn-retry" class="ghost" hidden>Check again</button>
     </main>
 
     <main id="view-pair" hidden>
-      <h2>Enter the code shown in the Keying app</h2>
-      <p>A 6-digit code should be visible on your Mac right now.</p>
-      <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="• • • • • •" />
-      <div id="pair-err" class="error" hidden></div>
+      <h2>Enter the code from Keying</h2>
+      <p>A 6-digit code is showing in the Keying app on your Mac.</p>
+      <input
+        id="code"
+        type="text"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        maxlength="6"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="6-digit pairing code"
+        placeholder="000000"
+      />
+      <div id="pair-err" class="notice error" role="alert" hidden></div>
       <div class="row">
         <button id="btn-cancel-pair" class="ghost">Cancel</button>
         <button id="btn-verify" class="primary">Pair</button>
       </div>
+      <p class="hint">
+        No code on screen? In Keying, open Settings → Paired browsers → Generate pairing code.
+      </p>
     </main>
 
     <main id="view-matches" hidden>
-      <div id="prefs-row" class="prefs-row">
-        <label class="switch">
+      <label id="prefs-row" class="prefs-row">
+        <span class="switch">
           <input type="checkbox" id="pause-toggle" />
           <span class="track"></span>
-        </label>
-        <div class="prefs-text">
-          <div class="prefs-title">Autofill</div>
-          <div class="prefs-sub" id="prefs-state">On</div>
+        </span>
+        <span class="prefs-text">
+          <span class="prefs-title">Autofill</span>
+          <span class="prefs-sub" id="prefs-state">On for all sites</span>
+        </span>
+      </label>
+      <h2 id="matches-title">Logins for this site</h2>
+      <ul id="matches-list"></ul>
+      <p id="no-matches" class="muted" hidden></p>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <div class="footer">
+        <button id="btn-unpair" class="link">Unpair this browser</button>
+        <div id="unpair-confirm" class="confirm" hidden>
+          <span>Unpair this browser?</span>
+          <button id="btn-unpair-no" class="ghost small">Cancel</button>
+          <button id="btn-unpair-yes" class="danger small">Unpair</button>
         </div>
       </div>
-      <h2 id="matches-title">Matches on this site</h2>
-      <ul id="matches-list"></ul>
-      <p id="no-matches" class="muted" hidden>No entries for this site yet.</p>
-      <button id="btn-unpair" class="link">Unpair this browser</button>
     </main>
 
     <script src="popup.js"></script>
