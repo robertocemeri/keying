@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture — Sign in</title><link rel="stylesheet" href="/site.css"></head>
+<body><div class="card"><h1>Sign in</h1>
+<form id="f" action="/welcome.html" method="post">
+  <label class="lbl" for="user">Email</label>
+  <div class="field has-trail"><input id="user" name="email" type="email" autocomplete="username">
+    <button type="button" class="trail" id="clear" aria-label="Clear email">×</button></div>
+  <label class="lbl" for="pw">Password</label>
+  <div class="field has-trail"><input id="pw" name="password" type="password" autocomplete="current-password">
+    <button type="button" class="trail" id="eye" aria-label="Show password">👁</button></div>
+  <button class="submit" id="submit" type="submit">Sign in</button>
+</form>
+<p class="muted" style="margin:14px 0 0"><a id="elsewhere" href="/index.html">Back to home</a></p>
+</div>
+<script>
+  window.clicks = { clear: 0, eye: 0 };
+  const pw = document.getElementById("pw");
+  document.getElementById("clear").addEventListener("click", () => { window.clicks.clear++; document.getElementById("user").value = ""; });
+  document.getElementById("eye").addEventListener("click", () => { window.clicks.eye++; pw.type = pw.type === "password" ? "text" : "password"; });
+  window.blurs = 0;
+  for (const i of document.querySelectorAll("input")) i.addEventListener("blur", () => window.blurs++);
+</script></body></html>

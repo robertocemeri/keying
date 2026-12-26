@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture — Verify</title><link rel="stylesheet" href="/site.css">
+<style>.boxes { display: flex; gap: 8px; margin: 0 0 16px; } .boxes input { width: 44px; height: 52px; text-align: center; font: 600 22px system-ui; border: 1px solid #c9cdd8; border-radius: 9px; }</style></head>
+<body><div class="card"><h1>Enter your 6-digit code</h1>
+<form id="f" onsubmit="return false">
+  <div class="boxes" id="boxes">
+    <input maxlength="1" inputmode="numeric" aria-label="Digit 1"><input maxlength="1" inputmode="numeric" aria-label="Digit 2"><input maxlength="1" inputmode="numeric" aria-label="Digit 3"><input maxlength="1" inputmode="numeric" aria-label="Digit 4"><input maxlength="1" inputmode="numeric" aria-label="Digit 5"><input maxlength="1" inputmode="numeric" aria-label="Digit 6">
+  </div>
+  <button class="submit" id="verify" type="submit">Verify</button>
+</form></div>
+<script>
+  // Typical behaviour: typing a digit moves to the next box.
+  const boxes = [...document.querySelectorAll("#boxes input")];
+  boxes.forEach((b, i) => b.addEventListener("input", () => { if (b.value && boxes[i + 1]) boxes[i + 1].focus(); }));
+  window.code = () => boxes.map((b) => b.value).join("");
+</script></body></html>

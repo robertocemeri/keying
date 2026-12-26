@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture — Reveal</title><link rel="stylesheet" href="/site.css">
+<style>.trail { display: none; } .field.filled .trail { display: grid; }</style></head>
+<body><div class="card"><h1>Sign in</h1>
+<form id="f" action="/welcome.html" method="post">
+  <div class="field" id="wrap"><input id="user" name="email" type="email" autocomplete="username" placeholder="Email">
+    <button type="button" class="trail" id="clear" aria-label="Clear">×</button></div>
+  <div class="field"><input id="pw" name="password" type="password" autocomplete="current-password" placeholder="Password"></div>
+  <button class="submit" type="submit">Sign in</button>
+</form></div>
+<script>
+  window.clicks = { clear: 0 };
+  const user = document.getElementById("user"), wrap = document.getElementById("wrap");
+  user.addEventListener("input", () => wrap.classList.toggle("filled", !!user.value));
+  document.getElementById("clear").addEventListener("click", () => { window.clicks.clear++; });
+</script></body></html>

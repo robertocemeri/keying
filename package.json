@@ -19,6 +19,7 @@
     "electron:dev": "npm run setup:dev-icon && concurrently -k \"vite\" \"wait-on tcp:5173 && tsc -p tsconfig.electron.json && cross-env NODE_ENV=development electron .\"",
     "electron:build": "tsc -p tsconfig.electron.json && vite build && electron-builder --mac",
     "extension:zip": "node scripts/build-extension.mjs",
+    "extension:test": "node extension-tests/run.mjs",
     "promos:build": "node scripts/build-promos.mjs",
     "version:bump": "node scripts/bump-version.mjs",
     "release": "node scripts/bump-version.mjs && dotenv -e .env -- bash -c 'tsc -p tsconfig.electron.json && vite build && electron-builder --mac --publish always'",

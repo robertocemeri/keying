@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture — Dialog</title><link rel="stylesheet" href="/site.css">
+<style>dialog { border: 0; padding: 0; border-radius: 14px; } dialog .card { margin: 0; } dialog::backdrop { background: rgba(20,20,40,.5); }</style></head>
+<body><div class="card"><h1>Shop</h1><button class="submit" id="open" type="button">Sign in</button></div>
+<dialog id="dlg"><div class="card"><h1>Sign in</h1>
+<form id="f" method="dialog">
+  <div class="field"><input id="user" name="email" type="email" autocomplete="username" placeholder="Email"></div>
+  <div class="field"><input id="pw" name="password" type="password" autocomplete="current-password" placeholder="Password"></div>
+  <button class="submit" type="submit">Sign in</button>
+</form></div></dialog>
+<script>document.getElementById("open").addEventListener("click", () => document.getElementById("dlg").showModal());</script>
+</body></html>

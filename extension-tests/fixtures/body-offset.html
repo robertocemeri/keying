@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture — Offset body</title><link rel="stylesheet" href="/site.css">
+<style>html { padding-top: 30px; } body { position: relative; margin: 70px 0 0 90px; width: 700px; } body.t { transform: translate(25px, 15px); } .card { margin: 20px; }</style></head>
+<body><div class="card"><h1>Sign in</h1>
+<form id="f" action="/welcome.html" method="post">
+  <div class="field"><input id="user" name="email" type="email" autocomplete="username" placeholder="Email"></div>
+  <div class="field"><input id="pw" name="password" type="password" autocomplete="current-password" placeholder="Password"></div>
+  <button class="submit" type="submit">Sign in</button>
+</form></div><div style="height:1200px"></div>
+<script>if (new URLSearchParams(location.search).has("transform")) document.body.classList.add("t");</script>
+</body></html>

@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture — Checkout</title><link rel="stylesheet" href="/site.css"></head>
+<body><div class="card"><h1>Payment</h1>
+<form id="f" onsubmit="return false">
+  <label class="lbl" for="num">Card number</label>
+  <div class="field"><input id="num" name="cardnumber" type="text" inputmode="numeric" autocomplete="cc-number"></div>
+  <div class="row">
+    <div class="field" style="flex:1"><label class="lbl" for="exp">Expiry</label><input id="exp" name="exp" type="text" autocomplete="cc-exp"></div>
+    <div class="field" style="flex:1"><label class="lbl" for="cvv">Security code</label><input id="cvv" name="security_code" type="password" inputmode="numeric" maxlength="4"></div>
+  </div>
+  <label class="lbl" for="zip">ZIP</label>
+  <div class="field"><input id="zip" name="zip" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]*"></div>
+  <button class="submit" type="submit">Pay</button>
+</form></div></body></html>

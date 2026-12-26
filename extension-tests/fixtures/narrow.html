@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture — Narrow</title><link rel="stylesheet" href="/site.css">
+<style>.tight { display: flex; gap: 6px; align-items: center; } .tight input { width: 92px; height: 34px; padding: 0 8px; font: inherit; border: 1px solid #c9cdd8; border-radius: 8px; } .tight button { height: 34px; padding: 0 10px; font: inherit; border: 0; border-radius: 8px; background: #3451f5; color: #fff; cursor: pointer; }</style></head>
+<body><div class="card"><h1>Quick sign in</h1>
+<form id="f" class="tight" action="/welcome.html" method="post">
+  <input id="user" name="user" type="text" autocomplete="username" placeholder="User">
+  <input id="pw" name="password" type="password" autocomplete="current-password" placeholder="Pass">
+  <button id="go" type="submit">Go</button>
+</form></div>
+<script>window.clicks = { go: 0 }; document.getElementById("go").addEventListener("click", (e) => { window.clicks.go++; e.preventDefault(); });</script>
+</body></html>

@@ -1,0 +1,13 @@
+<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>Fixture — RTL</title><link rel="stylesheet" href="/site.css">
+<style>.field.has-trail input { padding-right: 12px; padding-left: 44px; } .trail { right: auto; left: 7px; }</style></head>
+<body><div class="card"><h1>تسجيل الدخول</h1>
+<form id="f" action="/welcome.html" method="post">
+  <label class="lbl" for="user">البريد الإلكتروني</label>
+  <div class="field"><input id="user" name="email" type="email" autocomplete="username"></div>
+  <label class="lbl" for="pw">كلمة المرور</label>
+  <div class="field has-trail"><input id="pw" name="password" type="password" autocomplete="current-password">
+    <button type="button" class="trail" id="eye" aria-label="Show password">👁</button></div>
+  <button class="submit" id="submit" type="submit">دخول</button>
+</form></div>
+<script>window.clicks = { eye: 0 }; document.getElementById("eye").addEventListener("click", () => window.clicks.eye++);</script>
+</body></html>
