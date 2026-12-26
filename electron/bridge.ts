@@ -30,6 +30,12 @@ const PAIRING_TTL_MS = 90_000;
 // local process could try all 10^6 codes over loopback well inside the 90s
 // window. After this many wrong codes the pairing is cancelled.
 const MAX_PAIR_ATTEMPTS = 5;
+// Asking for a fresh code must not buy fresh guesses, so wrong codes are also
+// counted across pairings: after this many inside the window, pairing from a
+// browser is refused until the window has passed. Generating a code inside
+// the app (a deliberate act by the person at the keyboard) clears the count.
+const PAIR_FAIL_WINDOW_MS = 10 * 60_000;
+const MAX_PAIR_FAILS_IN_WINDOW = 15;
 const MAX_BODY_BYTES = 64 * 1024;
 
 type TokenRecord = {
@@ -57,6 +63,15 @@ let pendingTimer: NodeJS.Timeout | null = null;
 let server: http.Server | null = null;
 let tokensCache: TokenRecord[] = [];
 let lastTokenSave = 0;
+let pairFailures: number[] = [];
+
+// Milliseconds until pairing from a browser is allowed again; 0 when it is.
+function pairingLockedFor(): number {
+  const now = Date.now();
+  pairFailures = pairFailures.filter((t) => now - t < PAIR_FAIL_WINDOW_MS);
+  if (pairFailures.length < MAX_PAIR_FAILS_IN_WINDOW) return 0;
+  return pairFailures[0] + PAIR_FAIL_WINDOW_MS - now;
+}
 
 function tokensPath(): string {
   return path.join(app.getPath("userData"), TOKENS_FILENAME);
@@ -78,10 +93,20 @@ async function loadTokens(): Promise<void> {
   }
 }
 
-async function saveTokens(): Promise<void> {
-  const file: TokensFile = { v: 1, tokens: tokensCache };
-  await fs.writeFile(tokensPath(), JSON.stringify(file), { mode: 0o600 });
-  lastTokenSave = Date.now();
+// Writes are queued and go through a temp file + rename, so two saves that
+// overlap (a pairing finishing while "last used" is being recorded) can't
+// leave a half-written file — which would read back as "no paired browsers".
+let saveQueue: Promise<void> = Promise.resolve();
+function saveTokens(): Promise<void> {
+  const write = async (): Promise<void> => {
+    const file: TokensFile = { v: 1, tokens: tokensCache };
+    const tmp = tokensPath() + ".tmp";
+    await fs.writeFile(tmp, JSON.stringify(file), { mode: 0o600 });
+    await fs.rename(tmp, tokensPath());
+    lastTokenSave = Date.now();
+  };
+  saveQueue = saveQueue.then(write, write);
+  return saveQueue;
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -145,6 +170,7 @@ export function startPairingFromApp(client: string): {
   // Don't broadcast bridge:pairing-prompt — the Settings card is already
   // rendering the returned code. Broadcasting would also pop the
   // PairingOverlay modal, showing the same code in two places.
+  pairFailures = [];
   const code = setPending(client, "app");
   return { code, expiresAt: Date.now() + PAIRING_TTL_MS };
 }
@@ -212,6 +238,18 @@ function hostAllowed(req: http.IncomingMessage): boolean {
 
 // --- Domain matching -------------------------------------------------------
 
+// A site as the browser reports it: host, plus the port when the caller told
+// us (null = unknown, "" = the scheme's default port).
+type Site = { host: string; port: string | null };
+
+function cleanHost(host: string): string {
+  return host
+    .toLowerCase()
+    .replace(/^\[(.*)\]$/, "$1") // IPv6 literals come bracketed from URL.hostname
+    .replace(/\.$/, "")
+    .replace(/^www\./, "");
+}
+
 function normalizeDomain(input: string): string {
   if (!input) return "";
   let s = input.trim().toLowerCase();
@@ -221,20 +259,39 @@ function normalizeDomain(input: string): string {
   } catch {
     /* fall through */
   }
-  // Strip leading www.
-  s = s.replace(/^www\./, "");
-  return s;
+  return cleanHost(s);
+}
+
+function siteOf(domainOrUrl: string, port?: unknown): Site {
+  const host = normalizeDomain(domainOrUrl);
+  if (typeof port === "string" && /^\d{0,5}$/.test(port)) return { host, port };
+  try {
+    if (/^https?:\/\//i.test(domainOrUrl.trim())) return { host, port: new URL(domainOrUrl.trim()).port };
+  } catch {
+    /* fall through */
+  }
+  return { host, port: null };
+}
+
+function entryUrl(entry: Entry): URL | null {
+  if (!entry.url) return null;
+  try {
+    return new URL(/^https?:\/\//i.test(entry.url) ? entry.url : "https://" + entry.url);
+  } catch {
+    return null;
+  }
 }
 
 function entryDomain(entry: Entry): string {
   if (!entry.url) return "";
-  try {
-    const u = /^https?:\/\//i.test(entry.url) ? entry.url : "https://" + entry.url;
-    return new URL(u).hostname.replace(/^www\./, "").toLowerCase();
-  } catch {
-    return entry.url.toLowerCase().replace(/^www\./, "");
-  }
+  const u = entryUrl(entry);
+  return cleanHost(u ? u.hostname : entry.url);
 }
+
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+const isIpLiteral = (host: string): boolean => IPV4.test(host) || host.includes(":");
+const isLoopback = (host: string): boolean =>
+  host === "localhost" || host.endsWith(".localhost") || /^127\./.test(host) || host === "::1";
 
 // Hosts where every subdomain belongs to a different, unrelated customer. A
 // login saved for the platform itself (say myshopify.com) must not be offered
@@ -272,11 +329,60 @@ const SHARED_HOSTING_SUFFIXES = new Set([
   "ngrok.app",
   "ngrok-free.app",
   "trycloudflare.com",
+  "github.dev",
+  "app.github.dev",
+  "githubpreview.dev",
+  "gitpod.io",
+  "csb.app",
+  "stackblitz.io",
+  "webcontainer.io",
+  "notion.site",
+  "carrd.co",
+  "framer.website",
+  "framer.app",
+  "bubbleapps.io",
+  "squarespace.com",
+  "weebly.com",
+  "substack.com",
+  "medium.com",
+  "ghost.io",
+  "itch.io",
+  "neocities.org",
+  "netlify.com",
+  "now.sh",
+  "railway.app",
+  "up.railway.app",
+  "deno.dev",
+  "supabase.co",
+  "lovable.app",
+  "bolt.new",
+  "azurestaticapps.net",
+  "cloudapp.azure.com",
+  "blob.core.windows.net",
+  "web.core.windows.net",
+  "run.app",
+  "cloudfunctions.net",
+  "translate.goog",
+  "sharepoint.com",
+  "zendesk.com",
+  "freshdesk.com",
+  "atlassian.net",
+  "slack.com",
+  "salesforce.com",
+  "force.com",
+  "my.site.com",
+  "hubspotpagebuilder.com",
+  "typeform.com",
+  "auth0.com",
+  "okta.com",
+  "onelogin.com",
 ]);
 
 function domainMatches(target: string, candidate: string): boolean {
   if (!target || !candidate) return false;
   if (target === candidate) return true;
+  // An IP address has no subdomains or parent domain: it matches itself only.
+  if (isIpLiteral(target) || isIpLiteral(candidate)) return false;
   // Match parent domains in either direction (accounts.google.com ↔ google.com)
   const [long, short] =
     target.length > candidate.length ? [target, candidate] : [candidate, target];
@@ -286,28 +392,40 @@ function domainMatches(target: string, candidate: string): boolean {
   return long.endsWith("." + short);
 }
 
-function allEntriesForDomain(domain: string): Entry[] {
-  const target = normalizeDomain(domain);
-  return listEntries().filter((e) => domainMatches(target, entryDomain(e)));
+function siteMatches(site: Site, entry: Entry): boolean {
+  if (!domainMatches(site.host, entryDomain(entry))) return false;
+  // On this machine the port is what tells one app from another (two dev
+  // servers on localhost:3000 and localhost:8080 are unrelated), so a login
+  // saved with a port only matches that port. Skipped when the caller didn't
+  // say which port it is on (older extensions).
+  if (site.port !== null && isLoopback(site.host)) {
+    const saved = entryUrl(entry)?.port ?? "";
+    if (saved && saved !== site.port) return false;
+  }
+  return true;
 }
 
-function entriesForDomain(domain: string): { allowed: Entry[]; filteredOut: number } {
+function allEntriesForSite(site: Site): Entry[] {
+  return listEntries().filter((e) => siteMatches(site, e));
+}
+
+function entriesForSite(site: Site): { allowed: Entry[]; filteredOut: number } {
   const allowed: Entry[] = [];
   let filteredOut = 0;
-  for (const e of allEntriesForDomain(domain)) {
+  for (const e of allEntriesForSite(site)) {
     if (isAutofillAllowed(e)) allowed.push(e);
     else filteredOut++;
   }
   return { allowed, filteredOut };
 }
 
-// When the caller says which site it is filling (`domain`), refuse entries
-// that don't belong to that site. Older extensions don't send it; for them
-// the behaviour is unchanged.
+// When the caller says which site it is filling (`domain`, and `port` for
+// pages on this machine), refuse entries that don't belong to that site.
+// Older extensions don't send it; for them the behaviour is unchanged.
 function domainParamAllows(url: URL, entry: Entry): boolean {
   const domain = url.searchParams.get("domain");
   if (domain === null) return true;
-  return domainMatches(normalizeDomain(domain), entryDomain(entry));
+  return siteMatches(siteOf(domain, url.searchParams.get("port") ?? undefined), entry);
 }
 
 function str(v: unknown, max: number): string {
@@ -338,7 +456,13 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     return;
   }
 
-  const url = new URL(req.url ?? "/", "http://localhost");
+  let url: URL;
+  try {
+    url = new URL(req.url ?? "/", "http://localhost");
+  } catch {
+    sendJson(res, 404, { error: "not-found" });
+    return;
+  }
   const route = `${req.method} ${url.pathname}`;
 
   // Public endpoints
@@ -367,6 +491,11 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       sendJson(res, 200, { ok: true, appInitiated: true });
       return;
     }
+    const lockedFor = pairingLockedFor();
+    if (lockedFor > 0) {
+      sendJson(res, 429, { error: "too-many-attempts", retryAfterMs: lockedFor });
+      return;
+    }
     const code = setPending(client, "extension");
     broadcastToAll("bridge:pairing-prompt", { code, client });
     sendJson(res, 200, { ok: true });
@@ -388,7 +517,14 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       sendJson(res, 400, { error: "no-pending-pairing" });
       return;
     }
+    const lockedFor = pairingLockedFor();
+    if (lockedFor > 0) {
+      clearPending(true);
+      sendJson(res, 429, { error: "too-many-attempts", retryAfterMs: lockedFor });
+      return;
+    }
     if (!safeEqual(pending.code, code)) {
+      pairFailures.push(Date.now());
       pending.attempts += 1;
       if (pending.attempts >= MAX_PAIR_ATTEMPTS) {
         clearPending(true);
@@ -410,6 +546,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     };
     tokensCache.push(rec);
     await saveTokens();
+    pairFailures = [];
     clearPending(false);
     broadcastToAll("bridge:pairing-completed", { client });
     sendJson(res, 200, { ok: true, token });
@@ -464,8 +601,11 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   }
 
   if (route === "GET /query") {
-    const domain = url.searchParams.get("domain") ?? "";
-    const { allowed, filteredOut } = entriesForDomain(domain);
+    const site = siteOf(
+      url.searchParams.get("domain") ?? "",
+      url.searchParams.get("port") ?? undefined
+    );
+    const { allowed, filteredOut } = entriesForSite(site);
     const matches = allowed.map((e) => ({
       id: e.id,
       title: e.title,
@@ -557,7 +697,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     const username = str(parsed.username, 200);
     const password = str(parsed.password, 2000);
     const hintId = str(parsed.hintId, 100);
-    const candidates = allEntriesForDomain(str(parsed.domain, 500) || str(parsed.url, 500));
+    const candidates = allEntriesForSite(
+      siteOf(str(parsed.domain, 500) || str(parsed.url, 500), parsed.port)
+    );
     // An entry the user has excluded from autofill stays out of the browser's
     // reach here too: the answer only says "leave this one alone".
     const describe = (status: string, e: Entry) =>
@@ -611,13 +753,13 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       return;
     }
     const id = str(parsed.id, 100);
-    const domain = normalizeDomain(str(parsed.domain, 500));
+    const site = siteOf(str(parsed.domain, 500), parsed.port);
     const entry = listEntries().find((e) => e.id === id);
     if (!entry) {
       sendJson(res, 404, { error: "not-found" });
       return;
     }
-    if (!domain || !domainMatches(domain, entryDomain(entry))) {
+    if (!site.host || !siteMatches(site, entry)) {
       sendJson(res, 403, { error: "domain-mismatch" });
       return;
     }
@@ -643,7 +785,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       return;
     }
     if (username && !entry.username) {
-      const clash = allEntriesForDomain(domain).some(
+      const clash = allEntriesForSite(site).some(
         (e) => e.id !== entry.id && e.username === username
       );
       if (clash) {
@@ -669,7 +811,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     const title = str(parsed.title, 120).trim();
     const username = str(parsed.username, 200);
     const password = typeof parsed.password === "string" ? parsed.password : "";
-    const entryUrl = str(parsed.url, 500);
+    const saveUrl = str(parsed.url, 500);
     const notes = str(parsed.notes, 500);
     if (!title) {
       sendJson(res, 400, { error: "title-required" });
@@ -679,7 +821,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       sendJson(res, 400, { error: "password-required" });
       return;
     }
-    const duplicate = allEntriesForDomain(entryUrl).find((e) => e.username === username);
+    const duplicate = allEntriesForSite(siteOf(saveUrl)).find((e) => e.username === username);
     if (duplicate) {
       sendJson(res, 409, { error: "duplicate", id: duplicate.id });
       return;
@@ -688,7 +830,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       title,
       username,
       password,
-      url: entryUrl,
+      url: saveUrl,
       notes,
       folder: "",
     });
