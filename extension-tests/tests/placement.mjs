@@ -52,6 +52,21 @@ test("placement: site buttons at the end of a field stay clickable (the reported
   assert.deepEqual(await page.evaluate(() => window.clicks), { clear: 1, eye: 2 }, "filling must not trigger the site's buttons");
 });
 
+test("placement: icons the site draws in the field (no click target, or a CSS background) are not covered", async ({ b }) => {
+  const page = await b.open("/decorated.html");
+  await waitChips(page, 2);
+  await settled(page);
+  const user = await chipFor(page, "#user");
+  assert.ok(user && inside(user, await box(page, "#user")));
+  assert.ok(!overlaps(user, await box(page, "#deco")), "the button must not sit on the site's decorative icon");
+  assert.ok(!overlaps(user, await box(page, "#float")), "nor on the floating label");
+  const pw = await chipFor(page, "#pw");
+  const field = await box(page, "#pw");
+  assert.ok(pw && inside(pw, field));
+  assert.ok(pw.x + pw.w <= field.x + field.w - 34, "the button stays clear of the lock icon painted as the field's background");
+  await shot(page, "after-decorated");
+});
+
 test("placement: a button that appears only once there is text is not covered", async ({ b }) => {
   const page = await b.open("/hover-reveal.html");
   await waitChips(page, 2);

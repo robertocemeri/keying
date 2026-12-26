@@ -864,6 +864,23 @@ svg { display: block; }
     return false;
   }
 
+  // Does the field paint an image (a lock, a caret, a validation tick) at its
+  // inline end? The computed position is a percentage, a length, or a calc()
+  // of both ("right 10px" becomes "calc(100% - 10px)").
+  function backgroundIconAtEnd(cs, r, rtl) {
+    if (cs.backgroundImage === "none" || !/url\(/.test(cs.backgroundImage)) return false;
+    const pos = cs.backgroundPositionX.split(",")[0];
+    const pct = /(-?[\d.]+)%/.exec(pos);
+    let at;
+    if (pct) at = parseFloat(pct[1]) / 100;
+    else {
+      const px = parseFloat(pos);
+      if (Number.isNaN(px)) return false;
+      at = px / Math.max(1, r.width);
+    }
+    return rtl ? at <= 0.3 : at >= 0.7;
+  }
+
   // Breathing room kept between a chip and anything next to it.
   const CLEARANCE = 4;
 
@@ -891,12 +908,7 @@ svg { display: block; }
     if (r.height >= 24 && r.width >= 130) {
       let first = Math.max(4, Math.min(9, (r.height - size) / 2)) + borderEnd + nativeInset(field);
       // An icon painted as the field's own background sits in its end padding.
-      const bgAtEnd = /%/.test(cs.backgroundPositionX)
-        ? rtl
-          ? parseFloat(cs.backgroundPositionX) <= 30
-          : parseFloat(cs.backgroundPositionX) >= 70
-        : /right/.test(cs.backgroundPositionX) !== rtl;
-      if (cs.backgroundImage !== "none" && padEnd >= 24 && bgAtEnd) first = Math.max(first, padEnd + borderEnd);
+      if (padEnd >= 24 && backgroundIconAtEnd(cs, r, rtl)) first = Math.max(first, padEnd + borderEnd);
 
       const deco = decorations(field, r);
       const xAt = (inset) => (rtl ? r.left + inset : r.right - inset - size);
