@@ -133,6 +133,7 @@ declare global {
       onPairingPrompt(cb: (info: { code: string; client: string }) => void): () => void;
       onPairingCompleted(cb: (info: { client: string }) => void): () => void;
       onPairingCancelled(cb: () => void): () => void;
+      onPairedClientsChanged(cb: () => void): () => void;
       listPairedClients(): Promise<PairedClient[]>;
       revokeAllPairedClients(): Promise<void>;
       cancelPairing(): Promise<void>;

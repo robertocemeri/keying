@@ -489,9 +489,14 @@ function BrowsersSection() {
     const offCancel = window.vault.onPairingCancelled(() => {
       setPairingCode(null);
     });
+    // A browser can unpair itself from its own popup.
+    const offChanged = window.vault.onPairedClientsChanged(() => {
+      refresh();
+    });
     return () => {
       offDone();
       offCancel();
+      offChanged();
     };
   }, []);
 

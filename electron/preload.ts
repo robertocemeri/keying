@@ -102,6 +102,11 @@ const api = {
     ipcRenderer.on("bridge:pairing-cancelled", listener);
     return () => ipcRenderer.removeListener("bridge:pairing-cancelled", listener);
   },
+  onPairedClientsChanged: (cb: () => void) => {
+    const listener = () => cb();
+    ipcRenderer.on("bridge:clients-changed", listener);
+    return () => ipcRenderer.removeListener("bridge:clients-changed", listener);
+  },
   listPairedClients: () => ipcRenderer.invoke("bridge:listClients"),
   revokeAllPairedClients: () => ipcRenderer.invoke("bridge:revokeAll"),
   cancelPairing: () => ipcRenderer.invoke("bridge:cancelPairing"),
