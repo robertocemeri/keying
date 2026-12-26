@@ -39,12 +39,14 @@ Keying is a 100% local password manager with a small, auditable codebase and a c
 
 **Browser extension** (Chrome, Edge, Brave, Arc, Firefox)
 
-- Autofill credentials with one click.
-- TOTP one-time codes copied to clipboard with the same click.
-- Save-credential banner detects new logins (including after 2FA flows) and prompts to add them.
-- Generate-strong-password chip on signup forms — 24-char mixed password filled into both primary and confirm fields.
-- Update-existing-entry detection when you change a password on a known site.
-- Pairing via 6-digit code shown in the app. Bridge listens only on `127.0.0.1:17321`. Per-browser tokens, revocable individually.
+- Autofill credentials with one click: a small Keying button appears in login fields, placed beside any button the site already has there (show password, clear) rather than on top of it. Several logins for a site open a dropdown.
+- Keyboard: **Alt+↓** in a login field opens the dropdown; arrows, Enter and Esc work as you'd expect.
+- TOTP one-time codes filled into 2FA fields (single box or six separate ones), or copied from the toolbar popup.
+- Save-credential banner detects new logins — including single-page apps and two-step sign-ins — and prompts to add them.
+- Generate-strong-password button on signup and change-password forms — 24-char mixed password filled into both primary and confirm fields and saved to the vault straight away.
+- Update prompt when you sign in with, or generate, a new password for a login Keying already has. The previous password is kept in the entry's notes.
+- Entries (or folders) excluded from autofill are never offered, read or changed by the browser.
+- Pairing via 6-digit code shown in the app. Bridge listens only on `127.0.0.1:17321`, refuses requests from web pages, and scopes every credential request to the site that asks. Per-browser tokens; unpairing in the browser revokes that browser's token in the app.
 
 **Import / export**
 
@@ -71,8 +73,10 @@ Install the browser extension from the Chrome Web Store or Firefox Add-ons (link
 
 ## Pairing the extension
 
-1. Click the Keying extension icon in your browser toolbar → **Pair with app**.
+1. Click the Keying extension icon in your browser toolbar → **Pair with Keying**.
 2. A 6-digit code appears as a modal in the Keying app — type it in the extension. Done.
+
+The code is valid for 90 seconds and five attempts; after that, start again for a fresh one.
 
 **Fallback if the modal doesn't appear:**
 
@@ -86,7 +90,8 @@ In the Keying app, open **Settings → Paired browsers → Generate pairing code
 
 - An attacker who steals the encrypted vault file cannot read it without your master password or recovery key. PBKDF2 with 600k iterations makes brute force impractical on consumer hardware.
 - The Keying app and extension never make network requests to any server we run. The only outbound requests are auto-update checks to `api.github.com` and `objects.githubusercontent.com`.
-- The bridge between the app and browser extension is on `127.0.0.1` only, requires a per-browser token, and the pairing flow needs you to confirm a 6-digit code in the app before any token is issued.
+- The bridge between the app and browser extension is on `127.0.0.1` only, requires a per-browser token, and the pairing flow needs you to confirm a 6-digit code in the app before any token is issued. It rejects requests that come from a web page (any non-extension `Origin`, or a foreign `Host` header), and hands a password only to the site the entry is saved for.
+- In web pages the extension draws its UI in a closed shadow root: page scripts can't read the usernames it lists, and only a real click or key press — not a scripted one — fills a password.
 
 **What Keying does NOT protect against:**
 
@@ -137,6 +142,7 @@ The dev script also swaps the Electron.app bundle icon with Keying's so the macO
 | `npm run electron:build` | local unsigned DMG → `release/` |
 | `npm run release` | signed + notarized DMG, published to GitHub Releases |
 | `npm run extension:zip` | packaged extension → `release/keying-extension.zip` |
+| `npm run extension:test` | browser tests for the extension against the real bridge code — see [`extension-tests/`](./extension-tests/README.md) |
 | `npm run promos:build` | Chrome Web Store promo tile PNGs → `store-listing/promos/` |
 | `npm run setup:dev-icon` | swap Electron.app bundle icon (auto-run by `electron:dev`) |
 
@@ -168,7 +174,8 @@ The dev script also swaps the Electron.app bundle icon with Keying's so the macO
   - `keychain.ts` — macOS Keychain access for Touch ID quick-unlock
   - `updater.ts` — electron-updater wrapper
 - `src/` — Vite + React renderer. Vault UI, setup, unlock, settings, import/export, recovery key flow.
-- `extension/` — Manifest V3 browser extension. Service worker + popup + content script.
+- `extension/` — Manifest V3 browser extension. Service worker + popup + content script. No build step, no dependencies.
+- `extension-tests/` — browser tests for the extension (Playwright + Chromium, run against `electron/bridge.ts`). Not part of the packaged extension.
 - `build/` — app icons + macOS entitlements plist.
 - `website/` — static landing page (deployed to Vercel).
 - `store-listing/` — Chrome Web Store + Firefox AMO listing copy and assets.

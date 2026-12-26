@@ -38,6 +38,8 @@ If you enable Touch ID quick-unlock, Keying stores the vault encryption key in t
 
 The Keying browser extension stores a single 32-byte random pairing token in `chrome.storage.local` (or the Firefox equivalent). It contacts only `http://127.0.0.1:17321` — your own machine. It does not contact any remote server.
 
+When you submit a login form, the extension keeps that login in the browser's memory-only session storage (`chrome.storage.session`) so it can ask "Save this login to Keying?" on the page that follows. It is removed when you answer, after ten minutes at most (twelve hours for a password Keying generated that you haven't saved yet), and when the browser closes. It is never written to disk and never leaves your machine. The same storage remembers which entry you last filled on a site, so the right 2FA code can be offered on the next step.
+
 ## What if I forget my master password?
 
 You use your recovery key, which Keying generates during setup and asks you to print. If you've lost both, the data is unrecoverable — by design.

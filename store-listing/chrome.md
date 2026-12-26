@@ -80,7 +80,7 @@ Keying is a local-first password manager for macOS. Your vault lives in an encry
    The local loopback bridge the Keying desktop app exposes. Loopback traffic never leaves your computer.
 
 ▸ storage
-   Persists the pairing token (a random 32-byte value) generated when you first connect this extension to the Keying desktop app. Nothing else is stored.
+   Persists the pairing token (a random 32-byte value) generated when you first connect this extension to the Keying desktop app. Nothing else is stored on disk. A login you have just submitted is held in memory-only session storage until you answer the "Save?" prompt.
 
 ▸ activeTab + scripting
    Used to read form fields on the current tab so we can autofill the matching credential when you trigger it.
@@ -141,17 +141,17 @@ Autofill credentials from a locally-running, user-controlled password manager.
 
 **activeTab:**
 ```
-Needed to read form fields on the current tab so we can autofill the matching credential when the user invokes Keying.
+Needed to act on the current tab when the user opens the toolbar popup and picks a login: the popup reads the tab's address to list the logins saved for that site and fills the chosen one into its form.
 ```
 
 **storage:**
 ```
-Persists the pairing token (a 32-byte random value) generated when the user first connects this extension to the Keying desktop app. Nothing else is stored.
+Persists the pairing token (a 32-byte random value) generated when the user first connects this extension to the Keying desktop app. Nothing else is stored on disk. A login the user has just submitted is held in memory-only session storage (chrome.storage.session) until they answer the "Save this login?" prompt, then removed.
 ```
 
 **scripting:**
 ```
-Used to inject the autofill UI into the active page when the user requests autofill.
+Used to inject the autofill script into the active tab when the user picks a login in the toolbar popup and the tab has no running copy of it (a tab that was already open when the extension was installed or updated).
 ```
 
 **host_permissions:**
