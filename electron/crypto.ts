@@ -1,4 +1,4 @@
-import { randomBytes, pbkdf2Sync, createCipheriv, createDecipheriv } from "crypto";
+import { randomBytes, randomInt, pbkdf2Sync, createCipheriv, createDecipheriv } from "crypto";
 
 const PBKDF2_ITERATIONS = 600_000;
 const PBKDF2_KEYLEN = 32;
@@ -72,16 +72,30 @@ export function generatePassword(opts: {
   const upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const nums = "0123456789";
   const syms = "!@#$%^&*()-_=+[]{};:,.<>?";
-  let pool = "";
-  if (opts.lowercase) pool += lower;
-  if (opts.uppercase) pool += upper;
-  if (opts.digits) pool += nums;
-  if (opts.symbols) pool += syms;
-  if (!pool) pool = lower + upper + nums;
-  const bytes = randomBytes(opts.length);
-  let out = "";
-  for (let i = 0; i < opts.length; i++) {
-    out += pool[bytes[i] % pool.length];
+  const sets: string[] = [];
+  if (opts.lowercase) sets.push(lower);
+  if (opts.uppercase) sets.push(upper);
+  if (opts.digits) sets.push(nums);
+  if (opts.symbols) sets.push(syms);
+  if (!sets.length) sets.push(lower, upper, nums);
+  const pool = sets.join("");
+  const length = Math.max(0, Math.floor(opts.length));
+
+  // randomInt is unbiased; `byte % pool.length` is not (the pool isn't a
+  // divisor of 256, so the first characters came up noticeably more often).
+  const chars: string[] = [];
+  for (let i = 0; i < length; i++) chars.push(pool[randomInt(pool.length)]);
+
+  // Sites reject passwords that are missing a required character class, and
+  // a purely random draw misses one fairly often at short lengths. Put one
+  // character from each selected class at a distinct random position.
+  if (length >= sets.length) {
+    const positions = Array.from({ length }, (_, i) => i);
+    for (let i = 0; i < sets.length; i++) {
+      const j = i + randomInt(length - i);
+      [positions[i], positions[j]] = [positions[j], positions[i]];
+      chars[positions[i]] = sets[i][randomInt(sets[i].length)];
+    }
   }
-  return out;
+  return chars.join("");
 }
