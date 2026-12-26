@@ -202,6 +202,15 @@ test("placement: hidden and decoy fields get nothing; a fixed-position field doe
   assert.equal(decoys, "", "nothing may be typed into hidden or decoy fields");
 });
 
+test("placement: a page that rewrites itself with document.write still gets working buttons", async ({ b }) => {
+  const page = await b.open("/rewritten.html");
+  await waitChips(page, 2, { timeout: 6000 }); // no click or focus from the user needed
+  await settled(page);
+  await clickAt(page, await chipFor(page, "#pw"));
+  await until(async () => (await page.inputValue("#pw")) === "hunter2-Correct", { what: "fill after the document was replaced" });
+  assert.equal(await page.evaluate(() => document.querySelectorAll("[data-keying-ui]").length), 1);
+});
+
 test("placement: Keying's UI is sealed off from the page", async ({ b }) => {
   const page = await b.open("/login-eye.html");
   await waitChips(page, 2);

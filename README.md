@@ -76,7 +76,7 @@ Install the browser extension from the Chrome Web Store or Firefox Add-ons (link
 1. Click the Keying extension icon in your browser toolbar → **Pair with Keying**.
 2. A 6-digit code appears as a modal in the Keying app — type it in the extension. Done.
 
-The code is valid for 90 seconds and five attempts; after that, start again for a fresh one.
+The code is valid for 90 seconds and five attempts; after that, start again for a fresh one. After 15 wrong codes in ten minutes, pairing from the browser pauses; a code generated in the app (below) always works.
 
 **Fallback if the modal doesn't appear:**
 

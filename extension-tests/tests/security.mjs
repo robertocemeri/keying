@@ -157,6 +157,62 @@ test("security: the pairing code can't be guessed by brute force", async ({ b, a
   assert.ok(app.state.events.some((e) => e.channel === "bridge:pairing-cancelled"), "the app closes its pairing prompt");
 });
 
+test("security: asking for a new code doesn't buy more guesses", async ({ b, app }) => {
+  // What a local program would do: fresh code, four guesses, repeat.
+  let guesses = 0;
+  let locked = null;
+  for (let round = 0; round < 10 && !locked; round++) {
+    const start = await raw("/pair/start", { method: "POST", body: { client: "x" } });
+    if (start.status === 429) { locked = start; break; }
+    for (let i = 0; i < 4; i++) {
+      const r = await raw("/pair/verify", { method: "POST", body: { code: "000000", client: "x" } });
+      if (r.status === 429) { locked = r; break; }
+      if (r.status === 401) guesses++;
+    }
+  }
+  assert.ok(locked, "pairing from a browser is refused after repeated wrong codes");
+  assert.ok(guesses <= 15, `at most 15 wrong guesses get through in the window (saw ${guesses})`);
+  assert.equal(locked.json.error, "too-many-attempts");
+  assert.ok(locked.json.retryAfterMs > 0);
+  const again = await raw("/pair/start", { method: "POST", body: { client: "x" } });
+  assert.equal(again.status, 429, "and no new code is issued while it lasts");
+
+  // The popup explains it instead of showing a code box that can't work.
+  await b.unpair();
+  const popup = await b.popup();
+  await popup.waitForSelector("#btn-pair:not([hidden])");
+  await popup.click("#btn-pair");
+  await popup.waitForSelector("#status-err:not([hidden])");
+  assert.match(await popup.textContent("#status-err"), /Too many wrong codes/);
+
+  // The person at the Mac can always pair: a code created in the app works at once.
+  const { code } = app.startPairingFromApp("Me");
+  const ok = await raw("/pair/verify", { method: "POST", body: { code, client: "Me" } });
+  assert.equal(ok.status, 200);
+});
+
+test("security: on this machine, a login saved for one port isn't offered on another", async ({ b, app }) => {
+  app.state.entries.push(
+    { id: "d1", title: "Dev app A", username: "a", password: "dev-a", url: "http://localhost:3000", notes: "", folder: "" },
+    { id: "d2", title: "Any port", username: "b", password: "dev-b", url: "localhost", notes: "", folder: "" },
+    { id: "ip", title: "Router", username: "admin", password: "router", url: "http://192.168.1.1", notes: "", folder: "" }
+  );
+  const ids = async (qs) => (await authed(b, "/query?" + qs)).json.matches.map((m) => m.id).sort();
+  assert.deepEqual(await ids("domain=localhost&port=3000"), ["d1", "d2"]);
+  assert.deepEqual(await ids("domain=localhost&port=8080"), ["d2"], "another dev server doesn't see port 3000's login");
+  assert.deepEqual(await ids("domain=localhost&port=8931"), ["d2", "e1"]);
+  assert.deepEqual(await ids("domain=localhost"), ["d1", "d2", "e1"], "an older extension that sends no port keeps the old behaviour");
+  let r = await authed(b, "/credentials?id=d1&domain=localhost&port=8080");
+  assert.equal(r.status, 403);
+  r = await authed(b, "/credentials?id=d1&domain=localhost&port=3000");
+  assert.equal(r.status, 200);
+  assert.deepEqual(await ids("domain=192.168.1.1"), ["ip"]);
+  assert.deepEqual(await ids("domain=1.192.168.1.1"), [], "IP addresses match exactly, never as a 'parent domain'");
+  assert.deepEqual(await ids("domain=foo.app.github.dev"), []);
+  r = await raw("//");
+  assert.equal(r.status, 404, "a malformed path is a 404, not a server error");
+});
+
 test("security: the app scopes secrets to the site that asks", async ({ b, app }) => {
   app.state.entries.push(
     { id: "g1", title: "Pages", username: "u", password: "gh-secret", url: "https://alice.github.io/", notes: "", folder: "" },
