@@ -153,9 +153,15 @@ async function unpair() {
   return { ok: true };
 }
 
-async function query(domain) {
+// `port` matters only for sites on this machine (localhost:3000 and
+// localhost:8080 are different apps); the app ignores it everywhere else.
+function siteParams(domain, port) {
+  return "domain=" + encodeURIComponent(domain) + (typeof port === "string" ? "&port=" + encodeURIComponent(port) : "");
+}
+
+async function query(domain, port) {
   if (!domain) return { ok: true, matches: [], filteredOut: 0 };
-  const { status: code, body } = await authedJson("/query?domain=" + encodeURIComponent(domain));
+  const { status: code, body } = await authedJson("/query?" + siteParams(domain, port));
   if (code === 200) {
     return {
       ok: true,
@@ -169,8 +175,8 @@ async function query(domain) {
 // An entry may only be handed to a page if it belongs to that page's site.
 // The app enforces this itself when it's new enough (`domain` param); the
 // query below enforces it for older apps too.
-async function entryBelongsTo(id, domain) {
-  const q = await query(domain);
+async function entryBelongsTo(id, domain, port) {
+  const q = await query(domain, port);
   if (!q.ok) return q;
   if (!q.matches.some((m) => m.id === id)) {
     return { ok: false, status: 403, error: "domain-mismatch" };
@@ -178,12 +184,12 @@ async function entryBelongsTo(id, domain) {
   return { ok: true };
 }
 
-async function credentials(id, domain) {
+async function credentials(id, domain, port) {
   if (domain) {
-    const allowed = await entryBelongsTo(id, domain);
+    const allowed = await entryBelongsTo(id, domain, port);
     if (!allowed.ok) return allowed;
   }
-  const suffix = domain ? "&domain=" + encodeURIComponent(domain) : "";
+  const suffix = domain ? "&" + siteParams(domain, port) : "";
   const { status: code, body } = await authedJson(
     "/credentials?id=" + encodeURIComponent(id) + suffix
   );
@@ -191,12 +197,12 @@ async function credentials(id, domain) {
   return fail(code, body, "credentials-failed");
 }
 
-async function totp(id, domain) {
+async function totp(id, domain, port) {
   if (domain) {
-    const allowed = await entryBelongsTo(id, domain);
+    const allowed = await entryBelongsTo(id, domain, port);
     if (!allowed.ok) return allowed;
   }
-  const suffix = domain ? "&domain=" + encodeURIComponent(domain) : "";
+  const suffix = domain ? "&" + siteParams(domain, port) : "";
   const { status: code, body } = await authedJson("/totp?id=" + encodeURIComponent(id) + suffix);
   if (code === 200) return { ok: true, code: body.code, expiresInMs: body.expiresInMs };
   return fail(code, body, "totp-failed");
@@ -253,8 +259,8 @@ async function generate(length) {
 // through these handlers, which pin each key to the sender's own site.
 const SESSION_NAMES = new Set(["pending", "lastFill", "ident"]);
 
-function sessionKey(name, host) {
-  return name + ":" + host;
+function sessionKey(name, site) {
+  return name + ":" + site;
 }
 
 // Tell open tabs that pairing or preferences changed so in-page UI appears or
@@ -284,6 +290,14 @@ function hostOf(url) {
   }
 }
 
+function portOf(url) {
+  try {
+    return new URL(url).port; // "" for the scheme's default port
+  } catch {
+    return "";
+  }
+}
+
 function originOf(url) {
   try {
     return new URL(url).origin;
@@ -299,28 +313,32 @@ function classifySender(sender) {
   const own = chrome.runtime.getURL("");
   if (url.startsWith(own)) return { kind: "extension" };
   if (sender.tab) {
-    const host = hostOf(url || sender.tab.url || "");
-    if (host) return { kind: "page", host, origin: originOf(url || sender.tab.url) };
+    const where = url || sender.tab.url || "";
+    const host = hostOf(where);
+    if (host) return { kind: "page", host, port: portOf(where), origin: originOf(where) };
   }
   return { kind: "foreign" };
 }
 
 async function handlePage(msg, who) {
   const host = who.host;
+  const port = who.port;
+  const site = port ? host + ":" + port : host; // session data is kept per site
   switch (msg.type) {
     case "status":
       return status();
     case "query":
-      return query(host);
+      return query(host, port);
     case "credentials":
-      return credentials(String(msg.id || ""), host);
+      return credentials(String(msg.id || ""), host, port);
     case "totp":
-      return totp(String(msg.id || ""), host);
+      return totp(String(msg.id || ""), host, port);
     case "generate":
       return generate(msg.length);
     case "lookup":
       return lookup({
         domain: host,
+        port,
         username: String(msg.username || ""),
         password: String(msg.password || ""),
         hintId: String(msg.hintId || ""),
@@ -339,23 +357,24 @@ async function handlePage(msg, who) {
       return updateLogin({
         id: String(msg.id || ""),
         domain: host,
+        port,
         username: typeof msg.username === "string" ? msg.username : undefined,
         password: typeof msg.password === "string" ? msg.password : undefined,
       });
     case "session-get": {
       if (!SESSION_NAMES.has(msg.name)) return { ok: false, error: "bad-name" };
-      const key = sessionKey(msg.name, host);
+      const key = sessionKey(msg.name, site);
       const data = await chrome.storage.session.get(key);
       return { ok: true, value: data[key] ?? null };
     }
     case "session-set": {
       if (!SESSION_NAMES.has(msg.name)) return { ok: false, error: "bad-name" };
-      await chrome.storage.session.set({ [sessionKey(msg.name, host)]: msg.value });
+      await chrome.storage.session.set({ [sessionKey(msg.name, site)]: msg.value });
       return { ok: true };
     }
     case "session-remove": {
       if (!SESSION_NAMES.has(msg.name)) return { ok: false, error: "bad-name" };
-      await chrome.storage.session.remove(sessionKey(msg.name, host));
+      await chrome.storage.session.remove(sessionKey(msg.name, site));
       return { ok: true };
     }
     default:
@@ -376,7 +395,7 @@ async function handleExtension(msg) {
     case "unpair":
       return unpair();
     case "query":
-      return query(hostOf("https://" + String(msg.domain || "")));
+      return query(hostOf("https://" + String(msg.domain || "")), typeof msg.port === "string" ? msg.port : undefined);
     case "credentials":
       return credentials(String(msg.id || ""), "");
     case "totp":

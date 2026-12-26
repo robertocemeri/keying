@@ -36,10 +36,20 @@
   const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || "");
   const IS_EDGE = /\bEdg\//.test(navigator.userAgent || "");
 
-  // Everything registered through `on` is removed in one go by teardown().
+  // Everything registered through `on` is removed in one go by teardown(),
+  // and can be put back by rebind() (see watchRoot).
   const life = new AbortController();
-  const on = (target, type, fn, opts) =>
-    target.addEventListener(type, fn, { ...(opts || {}), signal: life.signal });
+  const bound = [];
+  const on = (target, type, fn, opts) => {
+    const options = { ...(opts || {}), signal: life.signal };
+    bound.push([target, type, fn, options]);
+    target.addEventListener(type, fn, options);
+  };
+  // Adding a listener that is still there is a no-op, so this is safe to call
+  // whether or not the page wiped them.
+  const rebind = () => {
+    for (const [target, type, fn, options] of bound) target.addEventListener(type, fn, options);
+  };
   let dead = false;
   window.__keyingAlive = () => !dead && !!(chrome.runtime && chrome.runtime.id);
   window.__keyingStop = () => teardown();
@@ -1773,12 +1783,30 @@ svg { display: block; }
     });
     if (!ours) scheduleScan(150);
   });
-  observer.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["type", "hidden", "disabled", "readonly", "open", "autocomplete"],
-  });
+  let observedRoot = null;
+  function observeRoot() {
+    const now = document.documentElement;
+    if (!now || now === observedRoot) return false;
+    observer.disconnect();
+    observer.observe(now, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["type", "hidden", "disabled", "readonly", "open", "autocomplete"],
+    });
+    observedRoot = now;
+    return true;
+  }
+  observeRoot();
+  // A page that rewrites itself with document.open()/document.write() (some
+  // bot-check interstitials and older bank sites do) gets a brand-new <html>
+  // and loses every event listener on the document and window, ours included.
+  // Nothing fires to say so; a cheap periodic look is the only way to notice.
+  const watchRoot = setInterval(() => {
+    if (dead || !observeRoot()) return;
+    rebind();
+    scheduleScan(0);
+  }, 1500);
 
   on(window, "scroll", () => kick(250), { capture: true, passive: true });
   on(window, "resize", () => kick(250), { passive: true });
@@ -1863,6 +1891,7 @@ svg { display: block; }
       /* extension context already gone */
     }
     observer.disconnect();
+    clearInterval(watchRoot);
     if (sizeWatcher) sizeWatcher.disconnect();
     stopWatchdog();
     clearTimeout(scanTimer);

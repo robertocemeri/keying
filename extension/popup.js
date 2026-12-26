@@ -97,6 +97,24 @@ function hostOf(url) {
   }
 }
 
+function portOf(url) {
+  try {
+    return new URL(url).port;
+  } catch {
+    return "";
+  }
+}
+
+function showLocked() {
+  setPill("Locked", "warn");
+  showStatus({
+    title: "Keying is locked",
+    detail: "Unlock Keying on your Mac with Touch ID or your master password. This will update by itself.",
+    retry: true,
+  });
+  waitFor("locked");
+}
+
 let refreshing = false;
 async function refresh() {
   if (refreshing) return;
@@ -156,13 +174,7 @@ async function refreshInner() {
   }
 
   if (!s.unlocked) {
-    setPill("Locked", "warn");
-    showStatus({
-      title: "Keying is locked",
-      detail: "Unlock Keying on your Mac with Touch ID or your master password. This will update by itself.",
-      retry: true,
-    });
-    waitFor("locked");
+    showLocked();
     return;
   }
 
@@ -201,10 +213,11 @@ async function showMatches() {
     return;
   }
 
-  const q = await send({ type: "query", domain: host });
+  const q = await send({ type: "query", domain: host, port: portOf(tab.url) });
   if (!q.ok) {
     if (q.status === 423) {
-      refresh();
+      // Locked between the status check and this request.
+      showLocked();
     } else if (q.status === 401) {
       empty("Keying no longer recognises this browser. Unpair below, then pair again.");
     } else if (!q.status) {
@@ -387,6 +400,9 @@ async function fillInTab(tab, id) {
 
 // --- Pairing ---
 
+const TOO_MANY_CODES =
+  "Too many wrong codes. Wait a few minutes, or create a code in the Keying app: Settings → Paired browsers → Generate pairing code.";
+
 function pairError(text) {
   $("pair-err").textContent = text;
   $("pair-err").hidden = !text;
@@ -397,7 +413,10 @@ async function startPairing() {
   const r = await send({ type: "pair-start" });
   $("btn-pair").disabled = false;
   if (!r.ok) {
-    $("status-err").textContent = "Couldn't reach Keying. Make sure the app is open, then try again.";
+    $("status-err").textContent =
+      r.error === "too-many-attempts"
+        ? TOO_MANY_CODES
+        : "Couldn't reach Keying. Make sure the app is open, then try again.";
     $("status-err").hidden = false;
     return;
   }
@@ -436,10 +455,16 @@ async function verify() {
     // Start a fresh one straight away so there is a code to type.
     const again = await send({ type: "pair-start" });
     $("code").value = "";
-    pairError(
-      (r.error === "too-many-attempts" ? "Too many wrong codes." : "That code has expired.") +
-        (again.ok ? " Keying is showing a new one." : " Open Keying and try again.")
-    );
+    if (again.ok) {
+      pairError(
+        (r.error === "too-many-attempts" ? "Too many wrong codes." : "That code has expired.") +
+          " Keying is showing a new one."
+      );
+    } else if (again.error === "too-many-attempts") {
+      pairError(TOO_MANY_CODES);
+    } else {
+      pairError("That code is no longer valid. Open Keying and try again.");
+    }
     $("code").focus();
   } else if (!r.status) {
     pairError("Couldn't reach Keying. Is the app still open?");
